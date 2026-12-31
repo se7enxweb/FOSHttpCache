@@ -1,5 +1,5 @@
 {
-    "name": "friendsofsymfony/http-cache",
+    "name": "se7enxweb/friendsofsymfony-http-cache",
     "type": "library",
     "description": "Tools to manage cache invalidation",
     "keywords": [ "http", "caching", "purge", "invalidation", "varnish", "nginx" ],
@@ -20,6 +20,9 @@
             "homepage": "https://github.com/friendsofsymfony/FOSHttpCache/contributors"
         }
     ],
+    "replace": {
+        "friendsofsymfony/http-cache": "self.version"
+    },
     "require": {
         "php": ">=5.3.3",
         "guzzle/guzzle": "~3.8",
@@ -29,6 +32,7 @@
     "require-dev": {
         "mockery/mockery": "~0.9.1",
         "monolog/monolog": "~1.0",
+        "se7enxweb/synergy": "^3.4.62",
         "symfony/process": "^2.3||^3.0",
         "symfony/http-kernel": "^2.3||^3.0"
     },

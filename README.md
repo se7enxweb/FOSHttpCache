@@ -5,6 +5,13 @@ FOSHttpCache
 [![Code Coverage](https://scrutinizer-ci.com/g/FriendsOfSymfony/FOSHttpCache/badges/coverage.png?s=a19df7bb7e830642fb937891aebe8c3e1c9f59c0)](https://scrutinizer-ci.com/g/FriendsOfSymfony/FOSHttpCache/)
 [![Latest Stable Version](https://poser.pugx.org/friendsofsymfony/http-cache/v/stable.svg)](https://packagist.org/packages/friendsofsymfony/http-cache)
 
+About this package
+------------------
+
+`se7enxweb/friendsofsymfony-http-cache` continues the 1.4 line of
+[FOSHttpCache](https://github.com/FriendsOfSymfony/FOSHttpCache) for Exponential Platform 2.5. It replaces
+`friendsofsymfony/http-cache` 1.4 and keeps its classes and namespaces. Use the original package for version 2 and later.
+
 Introduction
 ------------
 
