@@ -13,6 +13,10 @@ About this package
 classes and namespaces of `friendsofsymfony/http-cache` 1.4 and is installed instead of it, never next to it: require
 `se7enxweb/friendsofsymfony-http-cache` by its own name. Use the original package for version 2 and later.
 
+    composer require "se7enxweb/friendsofsymfony-http-cache:^1.4.6.1"
+
+Other version numbers listed under this name are the original project's older tags; do not use them.
+
 Introduction
 ------------
 
