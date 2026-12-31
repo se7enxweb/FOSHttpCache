@@ -1,5 +1,5 @@
 {
-    "name": "friendsofsymfony/http-cache",
+    "name": "se7enxweb/friendsofsymfony-http-cache",
     "type": "library",
     "description": "Tools to manage cache invalidation",
     "keywords": [ "http", "caching", "purge", "invalidation", "varnish", "nginx" ],
@@ -29,6 +29,7 @@
     "require-dev": {
         "mockery/mockery": "~0.9.1",
         "monolog/monolog": "~1.0",
+        "se7enxweb/synergy": "^3.4.62",
         "symfony/process": "^2.3||^3.0",
         "symfony/http-kernel": "^2.3||^3.0"
     },
@@ -42,6 +43,7 @@
         }
     },
     "conflict": {
+        "friendsofsymfony/http-cache": "*",
         "symfony/http-foundation": ">=4.0"
     },
     "extra": {

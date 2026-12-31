@@ -1,0 +1,86 @@
+name: Tests
+
+on:
+  push:
+    branches: ['1.4']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.1', '7.2', '7.3', '7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5']
+        include:
+          # All unit tests with the PHPUnit version they were written for; the classes for Symfony's cache on every version
+          - { phpunit: '9.6', path: tests/Unit/SymfonyCache }
+          - { php: '7.1', phpunit: '5.7', path: tests/Unit }
+          - { php: '7.2', phpunit: '5.7', path: tests/Unit }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          extensions: curl, intl, mbstring, xml
+          ini-values: memory_limit=-1, date.timezone=UTC
+          tools: composer:v2, phpunit:${{ matrix.phpunit }}
+      - name: Syntax
+        run: find src tests -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+      # The advisories Exponential Platform Legacy lists for the 3.4 line of Symfony, for this job only
+      - name: Known advisories of Symfony 3.4
+        run: |
+          home="$(composer config --global home)"
+          mkdir -p "$home"
+          test -f "$home/config.json" || echo '{}' > "$home/config.json"
+          curl -fsSL -o "$RUNNER_TEMP/legacy.json" https://raw.githubusercontent.com/se7enxweb/exponential-platform-legacy/3f4cfcaf8c38d989157371ce9d113c438ea0d3e9/composer.json
+          jq '{config: {audit: {ignore: .config.audit.ignore}, policy: {advisories: {"ignore-id": .config.policy.advisories["ignore-id"]}}}}' "$RUNNER_TEMP/legacy.json" > "$RUNNER_TEMP/list.json"
+          test "$(jq '.config.audit.ignore | length' "$RUNNER_TEMP/list.json")" = 177
+          jq -s '.[0] * .[1]' "$home/config.json" "$RUNNER_TEMP/list.json" > "$RUNNER_TEMP/config.json"
+          cp "$RUNNER_TEMP/config.json" "$home/config.json"
+      - name: Install
+        run: composer update --no-interaction --no-progress --prefer-dist
+      - name: Unit tests
+        run: phpunit --no-configuration --bootstrap tests/bootstrap.php ${{ matrix.path }}
+
+  installation:
+    # The package in a project of its own, with Composer's check for security advisories
+    name: Installation, PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.1', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: package
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          extensions: curl, intl, mbstring, xml
+          tools: composer:v2
+      - name: Install
+        run: |
+          mkdir project
+          cat > project/composer.json <<'JSON'
+          {
+              "repositories": [{
+                  "type": "path",
+                  "url": "../package",
+                  "options": { "symlink": false, "versions": { "se7enxweb/friendsofsymfony-http-cache": "1.4.6.1" } }
+              }],
+              "require": { "se7enxweb/friendsofsymfony-http-cache": "^1.4.6.1" }
+          }
+          JSON
+          composer --working-dir=project update --no-interaction --no-progress --no-plugins --no-scripts
+      - name: Security advisories
+        run: composer --working-dir=project audit --abandoned=report

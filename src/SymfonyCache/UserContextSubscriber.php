@@ -113,6 +113,11 @@ class UserContextSubscriber implements EventSubscriberInterface
     {
         $request = $event->getRequest();
         if (!$this->isInternalRequest($request)) {
+            if (HttpKernelInterface::MASTER_REQUEST === $event->getRequestType()) {
+                // In a long-running process, the previous main request may have been from a different user.
+                $this->userHash = null;
+            }
+
             // Prevent tampering attacks on the hash mechanism
             if ($request->headers->get('accept') === $this->options['user_hash_accept_header']
                 || null !== $request->headers->get($this->options['user_hash_header'])

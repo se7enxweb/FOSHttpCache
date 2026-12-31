@@ -14,15 +14,16 @@ namespace FOS\HttpCache\Tests\Unit\SymfonyCache;
 use FOS\HttpCache\SymfonyCache\EventDispatchingHttpCache;
 use FOS\HttpCache\SymfonyCache\CacheEvent;
 use FOS\HttpCache\SymfonyCache\Events;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
-class EventDispatchingHttpCacheTest extends \PHPUnit_Framework_TestCase
+class EventDispatchingHttpCacheTest extends TestCase
 {
     /**
-     * @return EventDispatchingHttpCache|\PHPUnit_Framework_MockObject_MockObject
+     * @return EventDispatchingHttpCache
      */
     protected function getHttpCachePartialMock(array $mockedMethods = null)
     {
@@ -75,6 +76,31 @@ class EventDispatchingHttpCacheTest extends \PHPUnit_Framework_TestCase
 
         $this->assertSame($response, $httpCache->handle($request, HttpKernelInterface::MASTER_REQUEST, $catch));
         $this->assertEquals(1, $subscriber->handleHits);
+    }
+
+    /**
+     * @dataProvider provideRequestTypes
+     */
+    public function testRequestType($type)
+    {
+        $response = new Response();
+        $httpCache = $this->getHttpCachePartialMock(array('lookup'));
+        $eventType = null;
+        $httpCache->getEventDispatcher()->addListener(Events::PRE_HANDLE, function (CacheEvent $event) use (&$eventType, $response) {
+            $eventType = $event->getRequestType();
+            $event->setResponse($response);
+        });
+
+        $this->assertSame($response, $httpCache->handle(Request::create('/foo'), $type));
+        $this->assertSame($type, $eventType);
+    }
+
+    public function provideRequestTypes()
+    {
+        return array(
+            'main request' => array(HttpKernelInterface::MASTER_REQUEST),
+            'sub-request' => array(HttpKernelInterface::SUB_REQUEST),
+        );
     }
 
     public function testAbortHandle()

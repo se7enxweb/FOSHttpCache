@@ -13,18 +13,19 @@ namespace FOS\HttpCache\Tests\Unit\SymfonyCache;
 
 use FOS\HttpCache\SymfonyCache\CacheEvent;
 use FOS\HttpCache\SymfonyCache\PurgeSubscriber;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestMatcher;
 use Symfony\Component\HttpKernel\HttpCache\HttpCache;
 
-class PurgeSubscriberTest extends \PHPUnit_Framework_TestCase
+class PurgeSubscriberTest extends TestCase
 {
     /**
-     * @var HttpCache|\PHPUnit_Framework_MockObject_MockObject
+     * @var HttpCache
      */
     private $kernel;
 
-    public function setUp()
+    protected function setUp(): void
     {
         $this->kernel = $this
             ->getMockBuilder('FOS\HttpCache\SymfonyCache\CacheInvalidationInterface')
@@ -33,9 +34,14 @@ class PurgeSubscriberTest extends \PHPUnit_Framework_TestCase
         ;
     }
 
+    protected function tearDown(): void
+    {
+        Request::setTrustedProxies(array(), Request::HEADER_X_FORWARDED_ALL);
+    }
+
     public function testPurgeAllowed()
     {
-        $store = $this->getMock('Symfony\Component\HttpKernel\HttpCache\StoreInterface');
+        $store = $this->createMock('Symfony\Component\HttpKernel\HttpCache\StoreInterface');
         $store->expects($this->once())
             ->method('purge')
             ->with('http://example.com/foo')
@@ -60,7 +66,7 @@ class PurgeSubscriberTest extends \PHPUnit_Framework_TestCase
 
     public function testPurgeAllowedMiss()
     {
-        $store = $this->getMock('Symfony\Component\HttpKernel\HttpCache\StoreInterface');
+        $store = $this->createMock('Symfony\Component\HttpKernel\HttpCache\StoreInterface');
         $store->expects($this->once())
             ->method('purge')
             ->with('http://example.com/foo')
@@ -119,6 +125,67 @@ class PurgeSubscriberTest extends \PHPUnit_Framework_TestCase
     }
 
     /**
+     * @dataProvider provideForwardedRequests
+     */
+    public function testPurgeForwarded($expectedStatus, array $headers, array $trustedProxies = array(), $trustedHeaders = Request::HEADER_X_FORWARDED_ALL)
+    {
+        Request::setTrustedProxies($trustedProxies, $trustedHeaders);
+
+        $store = $this->createMock('Symfony\Component\HttpKernel\HttpCache\StoreInterface');
+        $store->expects(200 === $expectedStatus ? $this->once() : $this->never())
+            ->method('purge')
+            ->will($this->returnValue(true))
+        ;
+        $this->kernel->expects($this->any())
+            ->method('getStore')
+            ->will($this->returnValue($store))
+        ;
+
+        $request = Request::create('http://example.com/foo', 'PURGE');
+        $request->headers->add($headers);
+        $event = new CacheEvent($this->kernel, $request);
+
+        $purgeSubscriber = new PurgeSubscriber();
+        $purgeSubscriber->handlePurge($event);
+
+        $this->assertSame($expectedStatus, $event->getResponse()->getStatusCode());
+    }
+
+    public function provideForwardedRequests()
+    {
+        return array(
+            'no trusted proxy' => array(400, array('X-Forwarded-For' => '1.2.3.4')),
+            'no trusted proxy, Forwarded header' => array(400, array('Forwarded' => 'for=1.2.3.4')),
+            'no trusted proxy, client names an allowed address' => array(400, array('X-Forwarded-For' => '127.0.0.1')),
+            'another proxy is trusted' => array(400, array('X-Forwarded-For' => '1.2.3.4'), array('10.0.0.1')),
+            'trusted proxy, other client' => array(400, array('X-Forwarded-For' => '1.2.3.4'), array('127.0.0.1')),
+            'trusted proxy, client names an allowed address' => array(400, array('X-Forwarded-For' => '127.0.0.1, 1.2.3.4'), array('127.0.0.1')),
+            'trusted proxy, header not trusted' => array(400, array('Forwarded' => 'for=1.2.3.4'), array('127.0.0.1')),
+            'trusted proxy, allowed client' => array(200, array('X-Forwarded-For' => '127.0.0.1'), array('127.0.0.1')),
+            'trusted proxy, allowed client, Forwarded header' => array(200, array('Forwarded' => 'for=127.0.0.1'), array('127.0.0.1'), Request::HEADER_FORWARDED),
+        );
+    }
+
+    /**
+     * A request matcher decides alone, as before.
+     */
+    public function testPurgeForwardedWithMatcher()
+    {
+        $store = $this->createMock('Symfony\Component\HttpKernel\HttpCache\StoreInterface');
+        $store->expects($this->once())->method('purge')->will($this->returnValue(true));
+        $this->kernel->expects($this->once())->method('getStore')->will($this->returnValue($store));
+
+        $request = Request::create('http://example.com/foo', 'PURGE');
+        $request->headers->set('X-Forwarded-For', '1.2.3.4');
+        $event = new CacheEvent($this->kernel, $request);
+
+        $purgeSubscriber = new PurgeSubscriber(array('purge_client_matcher' => new RequestMatcher('/foo')));
+        $purgeSubscriber->handlePurge($event);
+
+        $this->assertSame(200, $event->getResponse()->getStatusCode());
+    }
+
+    /**
      * Configuring the method to something else should make this subscriber skip the request.
      */
     public function testOtherMethod()
@@ -126,9 +193,9 @@ class PurgeSubscriberTest extends \PHPUnit_Framework_TestCase
         $this->kernel->expects($this->never())
             ->method('getStore')
         ;
-        $matcher = $this->getMock('Symfony\Component\HttpFoundation\RequestMatcher');
+        $matcher = $this->createMock('Symfony\Component\HttpFoundation\RequestMatcher');
         $matcher->expects($this->never())
-            ->method('isRequestAllowed')
+            ->method('matches')
         ;
 
         $purgeSubscriber = new PurgeSubscriber(array(
@@ -142,12 +209,11 @@ class PurgeSubscriberTest extends \PHPUnit_Framework_TestCase
         $this->assertNull($event->getResponse());
     }
 
-    /**
-     * @expectedException \InvalidArgumentException
-     * @expectedExceptionMessage does not exist
-     */
     public function testInvalidConfiguration()
     {
+        $this->expectException('InvalidArgumentException');
+        $this->expectExceptionMessage('does not exist');
+
         new PurgeSubscriber(array('purge_client_ip' => '1.2.3.4'));
     }
 }

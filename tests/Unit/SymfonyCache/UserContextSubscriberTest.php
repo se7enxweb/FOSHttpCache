@@ -13,18 +13,20 @@ namespace FOS\HttpCache\Tests\Unit\SymfonyCache;
 
 use FOS\HttpCache\SymfonyCache\CacheEvent;
 use FOS\HttpCache\SymfonyCache\UserContextSubscriber;
+use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpCache\HttpCache;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 
-class UserContextSubscriberTest extends \PHPUnit_Framework_TestCase
+class UserContextSubscriberTest extends TestCase
 {
     /**
-     * @var HttpCache|\PHPUnit_Framework_MockObject_MockObject
+     * @var HttpCache
      */
     private $kernel;
 
-    public function setUp()
+    protected function setUp(): void
     {
         $this->kernel = $this
             ->getMockBuilder('FOS\HttpCache\SymfonyCache\CacheInvalidationInterface')
@@ -146,7 +148,7 @@ class UserContextSubscriberTest extends \PHPUnit_Framework_TestCase
 
         $expectedContextHash = 'my_generated_hash';
         // Just avoid the response to modify the request object, otherwise it's impossible to test objects equality.
-        /** @var \Symfony\Component\HttpFoundation\Response|\PHPUnit_Framework_MockObject_MockObject $hashResponse */
+        /** @var \Symfony\Component\HttpFoundation\Response $hashResponse */
         $hashResponse = $this->getMockBuilder('\Symfony\Component\HttpFoundation\Response')
             ->setMethods(array('prepare'))
             ->getMock();
@@ -258,11 +260,60 @@ class UserContextSubscriberTest extends \PHPUnit_Framework_TestCase
     }
 
     /**
-     * @expectedException \InvalidArgumentException
-     * @expectedExceptionMessage does not exist
+     * One subscriber answers several main requests in a long-running process.
      */
+    public function testUserHashIsOnlyReusedForSubRequests()
+    {
+        $this->kernel
+            ->expects($this->exactly(2))
+            ->method('handle')
+            ->will($this->onConsecutiveCalls(
+                new Response('', 200, array('X-User-Context-Hash' => 'first')),
+                new Response('', 200, array('X-User-Context-Hash' => 'second'))
+            ))
+        ;
+        $userContextSubscriber = new UserContextSubscriber();
+        $sessionCookie = array('PHPSESSID' => 'my_session_id');
+
+        foreach (array(
+            array(HttpKernelInterface::MASTER_REQUEST, $sessionCookie, 'first'),
+            array(HttpKernelInterface::SUB_REQUEST, $sessionCookie, 'first'),
+            array(HttpKernelInterface::MASTER_REQUEST, $sessionCookie, 'second'),
+            array(HttpKernelInterface::MASTER_REQUEST, array(), '38015b703d82206ebc01d17a39c727e5'),
+        ) as $expected) {
+            $request = Request::create('/foo', 'GET', array(), $expected[1]);
+            $userContextSubscriber->preHandle(new CacheEvent($this->kernel, $request, $expected[0]));
+
+            $this->assertSame($expected[2], $request->headers->get('X-User-Context-Hash'));
+        }
+    }
+
+    /**
+     * An event without a request type is taken for a main request.
+     */
+    public function testUserHashIsNotReusedWithoutRequestType()
+    {
+        $this->kernel
+            ->expects($this->once())
+            ->method('handle')
+            ->will($this->returnValue(new Response('', 200, array('X-User-Context-Hash' => 'first'))))
+        ;
+        $userContextSubscriber = new UserContextSubscriber();
+
+        $request = Request::create('/foo', 'GET', array(), array('PHPSESSID' => 'my_session_id'));
+        $userContextSubscriber->preHandle(new CacheEvent($this->kernel, $request));
+        $this->assertSame('first', $request->headers->get('X-User-Context-Hash'));
+
+        $request = Request::create('/foo');
+        $userContextSubscriber->preHandle(new CacheEvent($this->kernel, $request));
+        $this->assertSame('38015b703d82206ebc01d17a39c727e5', $request->headers->get('X-User-Context-Hash'));
+    }
+
     public function testInvalidConfiguration()
     {
+        $this->expectException('InvalidArgumentException');
+        $this->expectExceptionMessage('does not exist');
+
         new UserContextSubscriber(array('foo' => 'bar'));
     }
 }
