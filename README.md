@@ -9,8 +9,9 @@ About this package
 ------------------
 
 `se7enxweb/friendsofsymfony-http-cache` continues the 1.4 line of
-[FOSHttpCache](https://github.com/FriendsOfSymfony/FOSHttpCache) for Exponential Platform 2.5. It replaces
-`friendsofsymfony/http-cache` 1.4 and keeps its classes and namespaces. Use the original package for version 2 and later.
+[FOSHttpCache](https://github.com/FriendsOfSymfony/FOSHttpCache) for Exponential Platform 2.5. It has the
+classes and namespaces of `friendsofsymfony/http-cache` 1.4 and is installed instead of it, never next to it: require
+`se7enxweb/friendsofsymfony-http-cache` by its own name. Use the original package for version 2 and later.
 
 Introduction
 ------------

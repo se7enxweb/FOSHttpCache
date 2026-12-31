@@ -20,9 +20,6 @@
             "homepage": "https://github.com/friendsofsymfony/FOSHttpCache/contributors"
         }
     ],
-    "replace": {
-        "friendsofsymfony/http-cache": "self.version"
-    },
     "require": {
         "php": ">=5.3.3",
         "guzzle/guzzle": "~3.8",
@@ -46,6 +43,7 @@
         }
     },
     "conflict": {
+        "friendsofsymfony/http-cache": "*",
         "symfony/http-foundation": ">=4.0"
     },
     "extra": {

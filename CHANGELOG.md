@@ -4,7 +4,8 @@ Changelog
 1.4.6.1
 -------
 
-* The package is `se7enxweb/friendsofsymfony-http-cache` and replaces `friendsofsymfony/http-cache` 1.4.
+* The package is `se7enxweb/friendsofsymfony-http-cache`. It has the classes of `friendsofsymfony/http-cache` 1.4 and
+  cannot be installed next to it. Packages that need it require it by this name.
 * [Symfony HttpCache] Fixed
   [GHSA-wgcm-9hf2-993w](https://github.com/FriendsOfSymfony/FOSHttpCache/security/advisories/GHSA-wgcm-9hf2-993w):
   In long-running processes, `UserContextSubscriber` reused the user context

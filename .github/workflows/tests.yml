@@ -33,14 +33,25 @@ jobs:
           tools: composer:v2, phpunit:${{ matrix.phpunit }}
       - name: Syntax
         run: find src tests -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+      # The advisories Exponential Platform Legacy lists for the 3.4 line of Symfony, for this job only
+      - name: Known advisories of Symfony 3.4
+        run: |
+          home="$(composer config --global home)"
+          mkdir -p "$home"
+          test -f "$home/config.json" || echo '{}' > "$home/config.json"
+          curl -fsSL -o "$RUNNER_TEMP/legacy.json" https://raw.githubusercontent.com/se7enxweb/exponential-platform-legacy/3f4cfcaf8c38d989157371ce9d113c438ea0d3e9/composer.json
+          jq '{config: {audit: {ignore: .config.audit.ignore}, policy: {advisories: {"ignore-id": .config.policy.advisories["ignore-id"]}}}}' "$RUNNER_TEMP/legacy.json" > "$RUNNER_TEMP/list.json"
+          test "$(jq '.config.audit.ignore | length' "$RUNNER_TEMP/list.json")" = 177
+          jq -s '.[0] * .[1]' "$home/config.json" "$RUNNER_TEMP/list.json" > "$RUNNER_TEMP/config.json"
+          cp "$RUNNER_TEMP/config.json" "$home/config.json"
       - name: Install
         run: composer update --no-interaction --no-progress --prefer-dist
       - name: Unit tests
         run: phpunit --no-configuration --bootstrap tests/bootstrap.php ${{ matrix.path }}
 
-  replaces:
-    # The package takes the place of friendsofsymfony/http-cache, and Composer finds no open advisory
-    name: Installation with the bundle, PHP ${{ matrix.php }}
+  installation:
+    # The package in a project of its own, with Composer's check for security advisories
+    name: Installation, PHP ${{ matrix.php }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -67,15 +78,9 @@ jobs:
                   "url": "../package",
                   "options": { "symlink": false, "versions": { "se7enxweb/friendsofsymfony-http-cache": "1.4.6.1" } }
               }],
-              "require": {
-                  "se7enxweb/friendsofsymfony-http-cache": "^1.4.6.1",
-                  "se7enxweb/friendsofsymfony-http-cache-bundle": "^1.3.17",
-                  "se7enxweb/synergy": "^3.4.62"
-              }
+              "require": { "se7enxweb/friendsofsymfony-http-cache": "^1.4.6.1" }
           }
           JSON
           composer --working-dir=project update --no-interaction --no-progress --no-plugins --no-scripts
-      - name: The original package is not installed
-        run: test ! -e project/vendor/friendsofsymfony/http-cache && test -f project/vendor/se7enxweb/friendsofsymfony-http-cache/src/SymfonyCache/UserContextSubscriber.php
       - name: Security advisories
         run: composer --working-dir=project audit --abandoned=report
