@@ -15,6 +15,7 @@ use Symfony\Component\EventDispatcher\Event;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpCache\HttpCache;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * Event raised by the HttpCache kernel.
@@ -39,19 +40,27 @@ class CacheEvent extends Event
     private $response;
 
     /**
+     * @var int
+     */
+    private $requestType;
+
+    /**
      * Make sure your $kernel implements CacheInvalidationInterface. Creating the event with other
      * HttpCache classes is deprecated and will no longer be supported in version 2 of this library.
      *
-     * @param CacheInvalidationInterface|HttpCache $kernel  the kernel raising with this event
-     * @param Request                              $request the request being processed
+     * @param CacheInvalidationInterface|HttpCache $kernel      the kernel raising with this event
+     * @param Request                              $request     the request being processed
+     * @param int                                  $requestType the request type, HttpKernelInterface::MASTER_REQUEST or
+     *                                                          HttpKernelInterface::SUB_REQUEST
      */
-    public function __construct($kernel, Request $request)
+    public function __construct($kernel, Request $request, $requestType = HttpKernelInterface::MASTER_REQUEST)
     {
         if (!($kernel instanceof CacheInvalidationInterface || $kernel instanceof HttpCache)) {
             throw new \InvalidArgumentException('Expected a CacheInvalidationInterface or HttpCache');
         }
         $this->kernel = $kernel;
         $this->request = $request;
+        $this->requestType = $requestType;
     }
 
     /**
@@ -72,6 +81,16 @@ class CacheEvent extends Event
     public function getRequest()
     {
         return $this->request;
+    }
+
+    /**
+     * One of the constants HttpKernelInterface::MASTER_REQUEST or HttpKernelInterface::SUB_REQUEST.
+     *
+     * @return int
+     */
+    public function getRequestType()
+    {
+        return $this->requestType;
     }
 
     /**

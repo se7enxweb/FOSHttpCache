@@ -1,6 +1,25 @@
 Changelog
 =========
 
+1.4.6.1
+-------
+
+* The package is `se7enxweb/friendsofsymfony-http-cache` and replaces `friendsofsymfony/http-cache` 1.4.
+* [Symfony HttpCache] Fixed
+  [GHSA-wgcm-9hf2-993w](https://github.com/FriendsOfSymfony/FOSHttpCache/security/advisories/GHSA-wgcm-9hf2-993w):
+  In long-running processes, `UserContextSubscriber` reused the user context
+  hash of the first request for all following requests. `CacheEvent` has the
+  request type; an own cache class that creates the event for
+  `Events::PRE_HANDLE` should pass it as the third argument, so that the hash
+  is looked up once for a page and its sub-requests.
+* [Symfony HttpCache] Fixed `PurgeSubscriber` and `RefreshSubscriber` allowing
+  requests from any client when a proxy on an allowed IP, by default
+  `127.0.0.1`, forwards them. A request with an `X-Forwarded-For` or
+  `Forwarded` header is only allowed if it comes from a trusted proxy, that
+  header is trusted and the IP of the client is allowed. If you send
+  invalidation requests through a proxy, call `Request::setTrustedProxies` in
+  your front controller before the cache handles the request.
+
 1.4.6
 -----
 
