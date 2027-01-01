@@ -1,0 +1,87 @@
+name: Tests
+
+on:
+  push:
+    branches: ['2.17']
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  COMPOSER_NO_AUDIT: 0
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }}, ${{ matrix.dependencies }} dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.3', '7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
+        dependencies: [highest, lowest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          extensions: curl, intl, mbstring, xml
+          ini-values: memory_limit=-1, date.timezone=UTC
+          tools: composer:v2
+      - name: Syntax
+        run: find src tests -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+      - name: Install
+        run: |
+          composer require --no-update toflar/psr6-symfony-http-cache-store:'^2.2.1 || ^3 || ^4'
+          composer update --no-interaction --no-progress --prefer-dist ${{ matrix.dependencies == 'lowest' && '--prefer-lowest --prefer-stable' || '' }}
+      - name: Security advisories
+        run: composer audit --abandoned=report
+      - name: Unit tests
+        run: vendor/bin/phpunit tests/Unit
+      - name: Tests of Symfony's cache over HTTP
+        run: vendor/bin/phpunit tests/Functional/Symfony
+
+  installation:
+    # The package in a project of its own, with Composer's check for security advisories
+    name: Installation, PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.3', '7.4', '8.5']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: package
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          extensions: curl, intl, mbstring, xml
+          tools: composer:v2
+      - name: Install
+        run: |
+          mkdir project
+          cat > project/composer.json <<'JSON'
+          {
+              "repositories": [{
+                  "type": "path",
+                  "url": "../package",
+                  "options": { "symlink": false, "versions": { "se7enxweb/friendsofsymfony-http-cache": "2.17.1.1" } }
+              }],
+              "require": {
+                  "se7enxweb/friendsofsymfony-http-cache": "~2.17.1.1",
+                  "friendsofsymfony/http-cache-bundle": "^2.8"
+              }
+          }
+          JSON
+          composer --working-dir=project update --no-interaction --no-progress --no-plugins --no-scripts
+      - name: Only one of the two packages is installed
+        run: |
+          composer --working-dir=project show --name-only | grep -x 'se7enxweb/friendsofsymfony-http-cache *'
+          ! composer --working-dir=project show --name-only | grep -x 'friendsofsymfony/http-cache *'
+      - name: Security advisories
+        run: composer --working-dir=project audit --abandoned=report
